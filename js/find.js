@@ -43,7 +43,7 @@ function snippet(text, start, end) {
  * Open the Find panel.
  *  term:      starting search text
  *  chapterId, seriesId: where you are (for the "This chapter" / "This series" tabs)
- *  forms:     a saved word's forms — find all of them (until you change the search)
+ *  forms:     a saved word's forms — find all of them, or pick one form (until you type)
  *  onJumpHere(para, nth, term, wholeWord): jump inside the open chapter (reader only)
  */
 export async function openFind({ term, forms = null, chapterId, seriesId, onJumpHere = null }) {
@@ -67,7 +67,9 @@ export async function openFind({ term, forms = null, chapterId, seriesId, onJump
       <span class="visually-hidden">Find</span>
       <input id="find-term" type="search" value="${esc(term.trim().slice(0, 80))}" autocomplete="off" placeholder="Word, name or phrase">
     </label>
-    ${forms?.length > 1 ? `<p class="find-forms">${I.searchSm || ''}<span>All forms: <b>${esc(forms.join(', '))}</b></span></p>` : ''}
+    ${forms?.length > 1 ? `<div class="find-forms" role="group" aria-label="Which form to find">
+      <button type="button" class="chip is-on" data-form-pick="" aria-pressed="true">All forms</button>
+      ${forms.map(f => `<button type="button" class="chip" data-form-pick="${esc(f)}" aria-pressed="false">${esc(f)}</button>`).join('')}</div>` : ''}
     <div class="find-opts">
       <div class="segmented find-scopes" role="tablist" aria-label="Where to look"></div>
       <button type="button" class="find-whole" aria-pressed="true">Whole word</button>
@@ -176,6 +178,16 @@ export async function openFind({ term, forms = null, chapterId, seriesId, onJump
     search();
   });
   sheet.addEventListener('click', e => {
+    const fp = e.target.closest('[data-form-pick]');
+    if (fp) {
+      // One form of the saved word, or all of them again.
+      const f = fp.dataset.formPick;
+      state.term = f || forms.join('|');
+      input.value = f || term.trim().slice(0, 80);
+      sheet.querySelectorAll('[data-form-pick]').forEach(b => { const on = b === fp; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); });
+      search();
+      return;
+    }
     const tab = e.target.closest('[data-scope]');
     if (tab) { state.scope = tab.dataset.scope; drawScopes(); drawResults(); return; }
     const hitBtn = e.target.closest('[data-hit]');

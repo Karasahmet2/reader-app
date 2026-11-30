@@ -526,7 +526,7 @@ const OUT = svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-
 const KEY = svg('<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>', 22);
 const CODEX = svg('<path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><circle cx="12" cy="8.5" r="2"/>', 18);
 const TAB_KEY = 'reader-define-tab';
-const TABS = { mw: ['Merriam-Webster', 'Learner’s'], wiki: ['Wiktionary', 'fuller entry'], pack: ['Offline', 'WordNet'] };
+const TABS = { wiki: ['Wiktionary', 'fuller entry'], mw: ['Merriam-Webster', 'Learner’s'], pack: ['Offline', 'WordNet'] };  // left to right
 
 function preferredTab() {
   try { const t = localStorage.getItem(TAB_KEY); if (TABS[t]) return t; } catch { /* ignore */ }
@@ -554,6 +554,9 @@ export function openDefine({ text, onNote, onFind, onCodex, saved = null, onUpda
   let peek = {};      // tab → result looked up quietly for "the other dictionary has it"
   let mwRef = mwChoice(); // Learner's or Collegiate, inside the Merriam-Webster tab
   let mwResults = {}; // 'learners' / 'collegiate' → result
+  // Words you went on to (a similar word, a form, a suggestion): each step keeps the word you
+  // left, with its ticks and lookups, so ‹ Back returns to it as it was.
+  const trail = [];
   const sheet = openSheet(`
     <nav class="def-tabs" role="tablist" aria-label="Dictionary">
       ${Object.entries(TABS).map(([k, [name]]) => `<button type="button" role="tab" data-tab="${k}"${k === 'pack' ? ' hidden' : ''}><b>${name}</b><small></small></button>`).join('')}
@@ -675,7 +678,14 @@ export function openDefine({ text, onNote, onFind, onCodex, saved = null, onUpda
     </div>${swapped}`;
   };
 
+  const BACK = svg('<path d="M15 6l-6 6 6 6"/>', 16, 2.2);
   function render() {
+    drawBody();
+    if (trail.length) {
+      box.insertAdjacentHTML('afterbegin', `<button type="button" class="def-back" data-def="back" aria-label="Back to ${esc(trail.at(-1).word)}">${BACK}<span>Back to <b>${esc(trail.at(-1).word)}</b></span></button>`);
+    }
+  }
+  function drawBody() {
     drawTabs();
     const res = results[tab];
     if (!res) {
@@ -862,10 +872,27 @@ export function openDefine({ text, onNote, onFind, onCodex, saved = null, onUpda
       return;
     }
     const again = e.target.closest('[data-def-word]');
-    if (again) { showWord(cleanWord(again.dataset.defWord)); return; }
+    if (again) {
+      const next = cleanWord(again.dataset.defWord);
+      if (next && next !== word) {
+        trail.push({ word, results, peek, mwResults, picks, formOff, y: sheet.scrollTop });
+        sheet.scrollTop = 0;
+        showWord(next);
+      }
+      return;
+    }
     const b = e.target.closest('[data-def]');
     if (!b) return;
     const act = b.dataset.def;
+    if (act === 'back') {
+      const prev = trail.pop();
+      if (!prev) return;
+      ({ word, results, peek, mwResults, picks, formOff } = prev);
+      render();
+      load(tab); // in case this tab wasn't looked up for that word yet
+      sheet.scrollTop = prev.y;
+      return;
+    }
     if (act === 'retry') {
       results[tab] = null;
       if (tab === 'mw') mwResults[mwRef] = null;

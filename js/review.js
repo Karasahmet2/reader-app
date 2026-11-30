@@ -6,9 +6,7 @@
 // A session has the size you pick (7 / 14 / 21): due words first, then new words (at most a
 // third), then the words due soonest, so it always fills up.
 //
-// Card types: What does it mean? · Which word fits? · Listen: hear the word · Listen: a
-// sentence from your book · Hear and write a sentence (type the sentence you hear) · Use it in
-// your own sentence (words you know well, now and then).
+// Card types: What does it mean? (the flashcard) · Which word fits? · Hear the word.
 // The schedule lives on the word, so it's in backups and the Trash with it.
 
 import * as db from './db.js';
@@ -24,9 +22,6 @@ const KINDS = [
   ['meaning', 'Meaning', '<path d="M3 5.5h6a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2.5H3z"/><path d="M21 5.5h-6a3 3 0 0 0-3 3V20a2.5 2.5 0 0 1 2.5-2.5H21z"/>'],
   ['fits', 'Fill the gap', '<path d="M3 12h3.5M17.5 12H21"/><rect x="8.5" y="8" width="7" height="8" rx="1.5" stroke-dasharray="2.2 2"/>'],
   ['listenWord', 'Hear the word', '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>'],
-  ['listenSentence', 'Hear a sentence', '<path d="M3 9.5v5h3l4 3v-11l-4 3z"/><path d="M14 8.5h7M14 12h7M14 15.5h4.5"/>'],
-  ['dictate', 'Hear and write a sentence', '<path d="M3 9.5v5h3l4 3v-11l-4 3z"/><path d="M14.5 17.5l5.5-5.5 2 2-5.5 5.5h-2z"/>'],
-  ['use', 'Write a sentence', '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>'],
 ];
 const ALL_KINDS = KINDS.map(k => k[0]);
 const kindIcon = (k, size = 22) => svg(KINDS.find(x => x[0] === k)[2], size, 1.8);
@@ -188,20 +183,6 @@ export function judge(input, w) {
   return 'wrong';
 }
 
-/** Hear and write: 'right' when the words match (any order, case and punctuation ignored),
- *  'nearly' when most of them do, else 'wrong'. */
-export function sentenceVerdict(input, said) {
-  const words = t => norm(t).replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(' ').filter(Boolean);
-  const want = words(said), got = words(input);
-  if (!got.length || !want.length) return 'wrong';
-  const pool = new Map();
-  for (const x of want) pool.set(x, (pool.get(x) || 0) + 1);
-  let hit = 0;
-  for (const x of got) { const n = pool.get(x); if (n) { hit++; pool.set(x, n - 1); } }
-  const score = hit / Math.max(want.length, got.length);
-  return score >= 0.99 ? 'right' : score >= 0.8 ? 'nearly' : 'wrong';
-}
-
 /* ------------------------------------------------------------------ speaking */
 
 function speak(text, slow) {
@@ -322,7 +303,7 @@ function start(lib, size) {
   session = {
     size, lib,
     queue: list.map(w => ({ id: w.id })),
-    i: 0, again: new Set(), useCount: 0,
+    i: 0, again: new Set(),
     points: [], started: 0,
     notes: lib.notes, seriesName: id => names.get(id) || '?',
   };
@@ -331,10 +312,9 @@ function start(lib, size) {
 
 /** Can this word be shown as this kind of card? */
 function canKind(w, ctxs, k) {
-  if (k === 'meaning' || k === 'use') return true;
+  if (k === 'meaning') return true;
   if (k === 'fits') return !!(ctxs.length && w.meanings?.length);
   if (k === 'listenWord') return !!((w.audio || w.phonetic) && (w.audio || canSpeak()));
-  if (k === 'listenSentence' || k === 'dictate') return !!(ctxs.length && canSpeak());
   return false;
 }
 function pickType(w, ctxs) {
@@ -419,11 +399,9 @@ async function drawCard(app) {
   if (!w) { session.i++; drawCard(app); return; }
   const ctxs = item.ctxs || (item.ctxs = await sentencesOf(w, session.notes, session.seriesName));
   const type = item.type || (item.type = pickType(w, ctxs));
-  if (type === 'use') session.useCount++;
   const c = item.ctx || (item.ctx = ctxs.length ? ctxs[Math.floor(Math.random() * ctxs.length)] : null);
   // The flashcard: the word, its forms, sentences and meanings to swipe, notes, then the square.
   if (type === 'meaning') { drawAnswer(app, w, c, null); return; }
-  const meaning = (w.meanings || [])[0];
 
   let body = '', foot = '';
   if (type === 'fits') {
@@ -440,30 +418,11 @@ async function drawCard(app) {
       ${car(meaningItems(w), 'Meanings', 'mean')}
       ${answerInput('Type what you hear')}`;
     foot = `<button type="button" class="btn" data-rv="reveal">Show answer</button><button type="button" class="btn btn-accent" data-rv="check">Check</button>`;
-  } else if (type === 'listenSentence') {
-    const first = c.text.slice(c.start, c.end);
-    body = `<p class="rv-ask big">Which saved word is in this sentence?</p>
-      ${player('Play the sentence')}
-      <div class="rv-ctx"><small>${esc(c.src)}</small><p>${withWord(c, gap(first.length))}</p></div>
-      ${answerInput('The word you heard')}`;
-    foot = `<button type="button" class="btn" data-rv="reveal">Show answer</button><button type="button" class="btn btn-accent" data-rv="check">Check</button>`;
-  } else if (type === 'dictate') {
-    body = `<p class="rv-ask big">Write the sentence you hear</p>
-      ${player('Play the sentence')}
-      <label class="rv-own"><span class="rv-label">Your sentence</span><textarea class="text-area" rows="3" id="rv-answer" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Type the whole sentence"></textarea></label>`;
-    foot = `<button type="button" class="btn" data-rv="reveal">Show answer</button><button type="button" class="btn btn-accent" data-rv="check">Check</button>`;
-  } else { // use
-    body = `<p class="rv-ask">Use it in your own sentence</p>
-      <div class="rv-word col"><h1>${esc(w.word)}</h1>${meaning ? `<small>${esc(meaning.pos)} — ${esc(meaning.text)}</small>` : ''}</div>
-      <label class="rv-own"><span class="rv-label">Your sentence</span><textarea class="text-area" rows="4" id="rv-own"></textarea></label>
-      <p class="hint tip">Saved to the word’s My notes, and can come back as the sentence in later reviews.</p>`;
-    foot = `<button type="button" class="btn" data-rv="skip">Skip</button><button type="button" class="btn btn-accent" data-rv="own">Save sentence</button>`;
   }
   app.innerHTML = `<main class="page rv-card rv-${type}">${bar()}${switcher(w, ctxs, type)}<div class="rv-body">${body}</div><div class="rv-foot">${foot}</div></main>`;
   wire(app, w, type, c);
   wireCars(app.querySelector('.rv-card'));
   if (type === 'listenWord') sayWordSlow(w, false);
-  if (type === 'listenSentence' || type === 'dictate') speak(c.text, false);
 }
 
 const answerInput = ph => `<input class="rv-input" id="rv-answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}">`;
@@ -474,7 +433,7 @@ const player = label => `<div class="rv-player">
 function wire(app, w, type, c) {
   const main = app.querySelector('.rv-card');
   const input = main.querySelector('#rv-answer');
-  if (input?.tagName === 'INPUT') input.addEventListener('keydown', e => { if (e.key === 'Enter') main.querySelector('[data-rv="check"]')?.click(); });
+  input?.addEventListener('keydown', e => { if (e.key === 'Enter') main.querySelector('[data-rv="check"]')?.click(); });
   main.addEventListener('click', async e => {
     const kb = e.target.closest('[data-kind]');
     if (kb && !kb.disabled) {
@@ -495,22 +454,11 @@ function wire(app, w, type, c) {
       const slow = act === 'slow';
       if (type === 'listenWord') sayWordSlow(w, slow); else speak(c.text, slow);
     }
-    if (act === 'reveal') drawAnswer(app, w, c, { verdict: 'shown', typed: '', dictate: type === 'dictate' });
+    if (act === 'reveal') drawAnswer(app, w, c, { verdict: 'shown', typed: '' });
     if (act === 'check') {
       const typed = input.value;
       if (!typed.trim()) { input.focus(); return; }
-      const dictate = type === 'dictate';
-      const verdict = dictate ? sentenceVerdict(typed, c.text.slice(c.start, c.end)) : judge(typed, w);
-      drawAnswer(app, w, c, { verdict, typed, dictate });
-    }
-    if (act === 'skip') await answer(app, w, { x: 3, y: 1 });
-    if (act === 'own') {
-      const t = main.querySelector('#rv-own').value.trim();
-      if (!t) { main.querySelector('#rv-own').focus(); return; }
-      const cur = await db.getWord(w.id);
-      await saveWord({ ...cur, own: [...(cur.own || []), t].slice(-10), mine: [cur.mine?.trim(), `• ${t}`].filter(Boolean).join('\n') });
-      toast('Sentence saved to My notes');
-      await answer(app, w, { x: 2, y: 1 });
+      drawAnswer(app, w, c, { verdict: judge(typed, w), typed });
     }
   });
   setTimeout(() => input?.focus(), 50);
@@ -530,11 +478,7 @@ function drawAnswer(app, w, c, check) {
   const placed = !check ? null : check.verdict === 'right' ? { x: 2, y: 1 } : check.verdict === 'nearly' ? { x: 0, y: 0 } : { x: -3, y: 0 };
   let sel = placed;
   const ghost = pointsOf(w).at(-1) || null;
-  const banner = !check ? '' : check.dictate
-    ? (check.verdict === 'right' ? `<div class="rv-verdict is-right"><b>Right — the whole sentence</b></div>`
-      : check.verdict === 'nearly' ? `<div class="rv-verdict is-nearly"><b>Nearly — check the words</b><small>You wrote “${esc(check.typed)}”</small></div>`
-        : `<div class="rv-verdict is-wrong"><b>${check.verdict === 'shown' ? 'The sentence' : 'Not quite'}</b>${check.typed ? `<small>You wrote “${esc(check.typed)}”</small>` : ''}</div>`)
-    : check.verdict === 'right'
+  const banner = !check ? '' : check.verdict === 'right'
     ? `<div class="rv-verdict is-right"><b>Right — ${esc(w.word)}</b>${norm(said) !== norm(w.word) ? `<small>The book says “${esc(said)}”; other forms of the word count too.</small>` : ''}</div>`
     : check.verdict === 'nearly'
       ? `<div class="rv-verdict is-nearly"><b>Nearly — check the spelling</b><small>You wrote “${esc(check.typed)}” · it’s “${esc(w.word)}”</small></div>`

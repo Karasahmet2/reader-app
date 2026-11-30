@@ -77,7 +77,7 @@ async def main():
         await page.click('[data-rv="next"]'); await page.wait_for_timeout(300)
         print('  after Forgot:', await page.inner_text('.rv-count'))
         assert (await page.inner_text('.rv-count')) == '2 / 4'
-        for _ in range(8):   # a re-queued word can come up as a sentence card: skip that one
+        for _ in range(8):
             if await page.query_selector('.rv-done'): break
             if await page.query_selector('[data-rv="skip"]'):
                 await page.click('[data-rv="skip"]'); await page.wait_for_timeout(300); continue
@@ -103,7 +103,7 @@ async def main():
             await d.putWord({{ ...w, srs: {{ reps: 2, interval: 3, ease: 2.5, due: Date.now() - 1000, lapses: 0, streak: 1, log: [] }} }}); }} }})""")
         await page.goto(B + '#/review'); await page.wait_for_selector('.rv-counts')
         # styles are symbols you turn on and off; Start is off when none is on
-        for k in ['meaning', 'fits', 'listenWord', 'listenSentence', 'dictate', 'use']:
+        for k in ['meaning', 'fits', 'listenWord']:
             await page.click(f'[data-style="{k}"]')
         off = await page.inner_text('.rv-kinds-on'); print('3 all styles off:', off.replace('\n', ' '), '| start disabled:', await page.is_disabled('[data-rv="start"]'))
         assert await page.is_disabled('[data-rv="start"]') and 'All styles are off' in off
@@ -144,20 +144,10 @@ async def main():
         assert 'placed for you' in placed
         await page.go_back(); await page.wait_for_timeout(400)
 
-        # 4 listening: a sentence from the book, read by the phone's voice
-        await ev(f"""import('./js/db.js').then(async d => {{ for (const id of {json.dumps(ids)}) {{ const w = await d.getWord(id);
-            await d.putWord({{ ...w, srs: {{ ...w.srs, due: Date.now() - 1000 }} }}); }} }})""")
-        await ev("() => { localStorage.setItem('reader-review-styles', JSON.stringify(['listenSentence'])); }")
+        # 4 the removed styles (hear a sentence, hear and write, write a sentence) are gone
         await page.goto(B + '#/review'); await page.wait_for_selector('.rv-counts')
-        await ev("() => { Math.random = () => 0.99; window.__said = []; speechSynthesis.speak = u => window.__said.push(u.text); }")
-        await page.click('[data-size="7"]'); await page.click('[data-rv="start"]'); await page.wait_for_selector('.rv-listenSentence')
-        said = await ev('window.__said'); print('4 spoken:', said)
-        assert said and ('glass' in said[0] or 'grimy' in said[0] or 'towered' in said[0])
-        await page.screenshot(path=f'{SH}/v17-listen-sentence.png')
-        typed = 'glass' if 'glass' in said[0] else 'grimy' if 'grimy' in said[0] else 'tower'
-        await page.fill('#rv-answer', typed); await page.click('[data-rv="check"]'); await page.wait_for_selector('.rv-verdict')
-        assert (await page.inner_text('.rv-verdict')).startswith('Right')
-        await page.go_back(); await page.wait_for_timeout(400)
+        kinds = await ev("[...document.querySelectorAll('.rv-kind')].map(k => k.dataset.style)")
+        print('4 practice styles:', kinds); assert kinds == ['meaning', 'fits', 'listenWord'], kinds
 
         # 5 listening: hear the word (needs a pronunciation)
         await ev(f"""import('./js/db.js').then(async d => {{ for (const id of {json.dumps(ids)}) {{ const w = await d.getWord(id);
@@ -173,26 +163,9 @@ async def main():
         assert (await page.inner_text('.rv-verdict')).startswith('Right')
         await page.go_back(); await page.wait_for_timeout(400)
 
-        # 6 use it in your own sentence (words known well)
-        await ev(f"""import('./js/db.js').then(async d => {{ const w = await d.getWord({ids[0]});
-            await d.putWord({{ ...w, srs: {{ ...w.srs, interval: 30, due: Date.now() - 1000 }} }}); }})""")
-        await ev("() => { localStorage.setItem('reader-review-styles', JSON.stringify(['use'])); }")
-        await page.goto(B + '#/review'); await page.wait_for_selector('.rv-counts')
-        await page.click('[data-size="7"]'); await page.click('[data-rv="start"]'); await page.wait_for_selector('.rv-card')
-        if not await page.query_selector('.rv-use'):
-            # the known word may not be first; answer until it comes
-            for _ in range(4):
-                if await page.query_selector('.rv-use'): break
-                if await page.query_selector('[data-rv="reveal"]'): await page.click('[data-rv="reveal"]')  # flashcards already show the square
-                await rate(2, 1)
-        assert await page.query_selector('.rv-use')
-        await page.fill('#rv-own', 'The glass of the old window was cold.')
-        await page.screenshot(path=f'{SH}/v17-use.png')
-        await page.click('[data-rv="own"]'); await page.wait_for_timeout(600)
-        w = await ev(f"import('./js/db.js').then(d => d.getWord({ids[0]}))")
-        print('6 own sentence:', w.get('own'), '| mine:', repr(w['mine']))
-        assert w['own'] == ['The glass of the old window was cold.'] and '• The glass' in w['mine']
-        await page.go_back(); await page.wait_for_timeout(400)
+        # 6 a word known well, reviewed once more (as the own-sentence card used to do)
+        await ev(f"""Promise.all([import('./js/db.js'), import('./js/review.js')]).then(async ([d, r]) => {{ const w = await d.getWord({ids[0]});
+            await d.putWord({{ ...w, srs: {{ ...w.srs, interval: 30, due: Date.now() - 1000 }} }}); await r.rate(await d.getWord({ids[0]}), 2, 1); }})""")
 
         # 7 progress and tough words (with a memory hook)
         await page.goto(B + '#/review/progress'); await page.wait_for_selector('.rv-grid')

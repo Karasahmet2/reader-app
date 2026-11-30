@@ -202,12 +202,19 @@ Offline dictionary data: Open English WordNet 2024 (https://en-word.net), CC BY 
 - **Export the structure** to reuse it for another book or give it to an agent to improve.
   **Remove this Codex** deletes the structure and its entries.
 
-## Update 19.1 — Hear and write, and 5% speed steps
+## Update 20 — Simpler practice, easier Define
 
-- **Hear and write a sentence** (Review practice): the sentence from your book is read aloud and you
-  type the whole sentence. Right when every word matches (case and punctuation don't matter, word
-  order does not have to be exact); nearly when most words match; then the usual meaning card and
-  the square. Turn it on or off with the other practice symbols.
+- **Practice styles**: Hear a sentence, Hear and write a sentence and Write a sentence are removed.
+  The styles now are Meaning (the flashcard), Fill the gap and Hear the word.
+- **Define**: Wiktionary is the left tab and Merriam-Webster the right one.
+- **Back in Define**: going on to another word (a form's arrow, a similar word, a suggestion) shows
+  **‹ Back to <word>** at the top. It returns to that word as you left it — ticked meanings and
+  forms included — one step at a time.
+- **Find uses on a saved word** (from Define or the word card): chips under the search box —
+  **All forms** or one form — show the uses of just that form.
+
+## Update 19.1 — 5% speed steps
+
 - **Read aloud speed**: the bar has a Speed row with − and + that change the speed by 5% at a time
   (e.g. 1× → 1.05×). A sentence being read starts again at the new speed. The Settings chips still
   set the speed in steps.

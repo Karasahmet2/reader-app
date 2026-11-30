@@ -1196,7 +1196,13 @@ async function renderReader(id, jumpNoteId = null, findJump = null) {
           const vocab = text ? await notes.vocabularyTag(series.id) : null;
           notes.openNoteEditor({ note: { ...draft, text, tagIds: vocab ? [vocab.id] : [] }, where, onSaved: afterNoteSaved });
         },
-        onFind: w => find.openFind({ term: w || dictionary.cleanWord(sel.quote), chapterId: id, seriesId: series.id, onJumpHere: jumpToMatch }),
+        onFind: async w => {
+          // A saved word: find any of its forms, with a chip for each one.
+          const term = w || dictionary.cleanWord(sel.quote);
+          const key = String(term).toLowerCase().trim();
+          const saved = (await db.getAllWords()).find(x => words.allForms(x).includes(key));
+          find.openFind({ term: saved ? saved.word : term, forms: saved ? words.allForms(saved) : null, chapterId: id, seriesId: series.id, onJumpHere: jumpToMatch });
+        },
         onCodex: () => codex.openEntryEditor({
           seriesId: series.id,
           ctx: chapter.number,

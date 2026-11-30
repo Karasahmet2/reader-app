@@ -1569,6 +1569,8 @@ mark.find-mark { background: color-mix(in srgb, var(--accent) 45%, transparent);
 
 .define { display: flex; flex-direction: column; gap: 18px; min-height: 160px; }
 .def-head { display: flex; align-items: center; gap: 12px; }
+.def-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 0 0 4px; padding: 6px 12px 6px 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; color: var(--muted); font-size: 13px; }
+.def-back b { color: var(--strong); font-weight: 600; }
 .def-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .def-title h2 { margin: 0; font: 500 26px 'Lexend', sans-serif; color: var(--bright); overflow-wrap: anywhere; }
 .def-sub { font-size: 15px; color: var(--muted); }
@@ -2283,8 +2285,7 @@ span.wd-met { text-decoration: underline dotted var(--wd-met, #4fc8b8); text-dec
 .def-saved { margin-left: 6px; padding: 1px 7px; background: var(--line); border-radius: 8px; font-size: 11px; font-style: normal; color: var(--accent); white-space: nowrap; }
 .def-from { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .def-elsewhere { padding: 10px 6px; background: var(--bg); border-radius: 14px; }
-.find-forms { display: flex; align-items: center; gap: 8px; margin: 0 2px; font-size: 13px; color: var(--muted); }
-.find-forms b { font-weight: 500; color: var(--strong); }
+.find-forms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 2px; }
 
 /* ---------- Update 16.4: pronunciation ---------- */
 .wd-ipa { font-size: 15px; color: var(--text); letter-spacing: 0.01em; }
