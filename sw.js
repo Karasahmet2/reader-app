@@ -10,7 +10,7 @@
 //
 // ► After changing ANY file, bump VERSION (reader-v16, reader-v17, …) so phones update.
 
-const VERSION = 'reader-v37';
+const VERSION = 'reader-v38';
 const APP_FILES = [
   './',
   './index.html',
@@ -29,9 +29,7 @@ const APP_FILES = [
   './js/codex-guide.js',
   './js/trash.js',
   './js/words.js',
-  './js/review.js',
   './js/readaloud.js',
-  './js/diamond.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

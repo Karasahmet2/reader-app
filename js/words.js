@@ -10,7 +10,6 @@ import * as db from './db.js';
 import { esc, fmtNum, plural, short, I, svg, toast, openSheet, closeOverlay, closeSheet } from './ui.js';
 import { tagColor } from './notes.js';
 import { openDefine } from './dictionary.js';
-import { logPoint, describe, colorOf, daysLabel, diamondSvg } from './diamond.js';
 
 const norm = s => String(s || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim();
 /** A selection cleaned to a word: trims punctuation and a trailing 's. */
@@ -262,39 +261,13 @@ const abbr = name => (/^\S+$/.test(name) ? name : name.split(/\s+/).map(x => x[0
  */
 const FORMS_ICON = svg('<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M8.2 6H12a4 4 0 0 1 4 3"/>', 22);
 
-/** The word card's Progress tab: every review's spot on the diamond, in order. */
-function progressHtml(w) {
-  const log = (w.srs?.log || []).map(l => ({ l, p: logPoint(l) })).filter(x => x.p);
-  if (!log.length) return '<p class="hint" style="margin:0">Not reviewed yet. Practise it under Review — each review’s spot on the diamond is kept here.</p>';
-  const score = p => p.x + p.y;
-  const avg = list => list.reduce((s, x) => s + score(x.p), 0) / list.length;
-  let trend = ['First review', 'One review so far.', 'var(--text)'];
-  if (log.length >= 2) {
-    const recent = log.slice(-3), before = log.slice(-6, -3).length ? log.slice(-6, -3) : log.slice(0, 1);
-    const d = avg(recent) - avg(before);
-    trend = d > 0.5 ? ['Getting easier', 'Your last reviews moved up and right — towards easy and remembered.', '#8dba8b']
-      : d < -0.5 ? ['Getting harder', 'Your last reviews moved down and left — towards hard and forgot.', '#e0bd85']
-        : ['Steady', 'About the same as before.', 'var(--strong)'];
-  }
-  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
-  const due = w.srs?.due || 0;
-  const left = Math.round((new Date(due).setHours(0, 0, 0, 0) - day0.getTime()) / 864e5);
-  const nextTxt = due <= Date.now() ? 'due now' : left <= 0 ? 'again later today' : `next in ${daysLabel(left)}`;
-  const when = t => { const d = new Date(t); return d >= day0 ? 'Today' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
-  const rows = log.map((x, i) => ({ ...x, i: i + 1 })).reverse().slice(0, 12).map(({ l, p, i }) => `<div class="wp-row">
-      <b>${i}</b><span class="wp-date">${when(l.t)}</span><span class="wp-what">${describe(p.x, p.y)}</span>
-      <span style="color:${colorOf(p.x, p.y)}">${l.n != null ? daysLabel(l.n) : ''}</span></div>`).join('');
-  return `<div class="wp-top"><div class="wp-dia">${diamondSvg({ size: 170, margin: 14, trail: log.slice(-8).map(x => x.p) })}</div>
-      <div class="wp-sum"><b style="color:${trend[2]}">${trend[0]}</b><span>${trend[1]}</span><small>${log.length} review${log.length === 1 ? '' : 's'} · ${nextTxt}</small></div></div>
-    <div class="wp-list">${rows}</div>
-    <p class="hint tip" style="margin:0">Each review saves the spot you chose. Numbers show the order; the white dot is the latest.</p>`;
-}
 
 export async function openWordCard(wordId, { fromNote = null, onChanged, find = {} } = {}) {
   let w = await db.getWord(wordId);
   if (!w) { toast('That word is no longer saved'); return; }
   let tab = 'dict';
   try { tab = localStorage.getItem(TAB_KEY) || 'dict'; } catch { /* default */ }
+  if (tab !== 'mine') tab = 'dict';   // the old Progress tab is gone
 
   const html = () => `<div class="wd-card">
     <div class="wd-head"><div class="txt"><h2>${esc(w.word)}</h2>${w.phonetic ? `<span class="wd-ipa">${esc(w.phonetic)}</span>` : ''}<small>Vocabulary · all series</small></div>
@@ -302,16 +275,13 @@ export async function openWordCard(wordId, { fromNote = null, onChanged, find = 
     ${w.forms?.length ? `<div class="wd-forms"><small>Forms</small>${w.forms.map(f => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : ''}
     <div class="vis-tabs wd-tabs" role="tablist">
       <button type="button" role="tab" aria-selected="${tab === 'dict'}" data-wtab="dict">Dictionary</button>
-      <button type="button" role="tab" aria-selected="${tab === 'mine'}" data-wtab="mine">My notes${w.mine ? '<i></i>' : ''}</button>
-      <button type="button" role="tab" aria-selected="${tab === 'prog'}" data-wtab="prog">Progress</button></div>
-    ${tab === 'prog' ? progressHtml(w) : tab === 'dict'
+      <button type="button" role="tab" aria-selected="${tab === 'mine'}" data-wtab="mine">My notes${w.mine ? '<i></i>' : ''}</button></div>
+    ${tab === 'dict'
       ? (w.meanings?.length ? `<div class="wd-dict">${groupHtml(w.meanings)}</div>
           <small class="wd-src">${esc([...new Set(w.meanings.map(m => SRC_NAME[m.src] || ''))].filter(Boolean).join(' · '))}</small>`
         : `<p class="hint" style="margin:0">No dictionary meanings saved yet.</p>`)
       : `<textarea class="text-area wd-mine" rows="5" placeholder="Your own words, how the story uses it…">${esc(w.mine || '')}</textarea>
-         <label class="wd-hook-field"><span>Memory hook</span>
-           <textarea class="text-area wd-hook" rows="2" placeholder="A picture, a word it sounds like, a scene…">${esc(w.hook || '')}</textarea></label>
-         <p class="hint tip" style="margin:0">Saved as you type. The memory hook shows when you review the word.</p>`}
+         <p class="hint tip" style="margin:0">Saved as you type.</p>`}
     <div class="wd-icons">
       <button type="button" class="wd-icon" data-wc="edit" aria-label="Forms of the word" title="Forms">${FORMS_ICON}</button>
       <button type="button" class="wd-icon" data-wc="find" aria-label="Find every use (all forms)" title="Find">${svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>', 22)}</button>
@@ -333,9 +303,8 @@ export async function openWordCard(wordId, { fromNote = null, onChanged, find = 
     };
     let saveTimer = null;
     box.addEventListener('input', e => {
-      if (!e.target.matches('.wd-mine, .wd-hook')) return;
-      if (e.target.matches('.wd-mine')) w.mine = e.target.value;
-      else w.hook = e.target.value;
+      if (!e.target.matches('.wd-mine')) return;
+      w.mine = e.target.value;
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => { w = await saveWord(w); }, 400);
     });
@@ -651,19 +620,11 @@ export async function renderWordsPage(app) {
     </div>
     <label class="search-box">${I.search}<input id="wl-q" type="search" placeholder="Search words and forms" value="${esc(wordQuery)}" autocomplete="off"></label>
     <div class="chip-row words-sort">${[['az', 'A–Z'], ['recent', 'Recently saved'], ['met', 'Most saved']].map(([k, l]) => `<button type="button" class="chip${view.sort === k ? ' is-on' : ''}" data-ws="${k}" aria-pressed="${view.sort === k}">${l}</button>`).join('')}</div>
-    <a class="rv-banner" href="#/review" hidden></a>
     <div class="list-meta"><span id="wl-count"></span></div>
     <div class="words-list"></div>
   </main>`;
 
   const listEl = app.querySelector('.words-list');
-  if (words.length) import('./review.js').then(async r => {
-    const c = await r.dueCount();
-    const el = app.querySelector('.rv-banner');
-    if (!el) return;
-    el.innerHTML = `<span><b>Review your words</b><small>${c.due ? `${c.due} due today` : c.fresh ? `${c.fresh} new to start` : 'Nothing due — practise anyway'}</small></span>${I.next}`;
-    el.hidden = false;
-  });
   const drawList = () => {
     const q = norm(wordQuery);
     const shown = inView.filter(w => !q || allForms(w).some(f => f.includes(q)));

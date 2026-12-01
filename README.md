@@ -202,6 +202,16 @@ Offline dictionary data: Open English WordNet 2024 (https://en-word.net), CC BY 
 - **Export the structure** to reuse it for another book or give it to an agent to improve.
   **Remove this Codex** deletes the structure and its entries.
 
+## Update 21 — Practice removed: the app is for reading
+
+- Vocabulary **practice is gone**: no Review page, no practice cards, no rating square, no "Review
+  your words" banner on the Library or the Vocabulary page. An old `#/review` link opens the Library.
+- The **word card** keeps Dictionary and My notes; the Progress tab and the memory hook are gone.
+- Still here, because they help while reading: **Define**, saving words with their meanings and
+  forms, the Vocabulary list, saved words marked in the text, Find uses.
+- Nothing is deleted from your data: old practice history stays inside saved words, unused.
+  Backups no longer carry the practice settings.
+
 ## Update 20 — Simpler practice, easier Define
 
 - **Practice styles**: Hear a sentence, Hear and write a sentence and Write a sentence are removed.

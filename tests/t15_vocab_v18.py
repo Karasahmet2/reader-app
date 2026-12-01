@@ -1,5 +1,5 @@
-"""Update 18: the word list (sort, search, series progress), Define forms you tick to save, and the
-flashcard with swipeable sentences and meanings."""
+"""Define forms you tick to save (Update 18), and Update 21: vocabulary practice is gone — no Review
+banner, #/review goes to the library, the word card has Dictionary and My notes only."""
 import asyncio, sys, os, json
 from playwright.async_api import async_playwright
 S = sys.argv[1]; B = 'http://localhost:8765/'; SH = f'{S}/shots'; D = f'{S}/fixtures/1984'
@@ -44,23 +44,14 @@ async def main():
         gid = await ev(SETUP)
         await page.reload(); await page.wait_for_timeout(800)
 
-        # 1 the word list: every word, sortable, searchable
-        await ev("localStorage.setItem('reader-review-series','\"all\"')")
-        await page.goto(B + '#/review/words'); await page.wait_for_selector('.rv-vrow')
-        n = await page.locator('.rv-vrow').count(); print('1 word list rows:', n); assert n == 3
-        await page.click('[data-sort="first"]'); await page.wait_for_timeout(150)
-        assert await page.inner_text('.rv-sorts .is-on') == 'First met'
-        await page.fill('#rv-q', 'gri'); await page.wait_for_timeout(150)
-        assert await page.locator('.rv-vrow').count() == 1
-        await page.fill('#rv-q', ''); await page.wait_for_timeout(100)
-
-        # 2 one series: where you met each word, and its progress beside it
-        await ev("localStorage.setItem('reader-review-series','1')")
-        await page.reload(); await page.wait_for_selector('.rv-vrow')
-        chips = (await page.inner_text('.rv-vrow .rv-vchips')).replace('\n', ' '); print('2 series row chips:', chips)
-        assert 'Ch. 1' in chips
-        assert await page.locator('.rv-vprog svg, .rv-vprog .rv-vnew').count() == 3
-        await page.screenshot(path=f'{SH}/v18-wordlist.png')
+        # 1 no practice: no Review banner on the library, #/review leads back to the library
+        await page.goto(B + '#/'); await page.wait_for_selector('.filter-chips')
+        assert await page.locator('.rv-banner').count() == 0
+        await page.goto(B + '#/review'); await page.wait_for_selector('.filter-chips')
+        print('1 #/review goes to:', await ev('location.hash'))
+        assert await ev('location.hash') in ('#/', '')
+        await page.goto(B + '#/words'); await page.wait_for_selector('.words-list')
+        assert await page.locator('.rv-banner').count() == 0
 
         # 3 Define: Wiktionary forms, tick the ones to save
         await ev("localStorage.setItem('reader-define-tab', 'wiki')")
@@ -77,22 +68,16 @@ async def main():
         assert 'regarded' not in saved_line and 'regards' in saved_line
         await page.click('[data-wd="new"]'); await page.wait_for_timeout(800)
 
-        # 4 the flashcard: word, forms, sentences and meanings to swipe, notes, then the square
-        await ev("localStorage.setItem('reader-review-styles','[\"meaning\"]')")
-        await page.goto(B + '#/review'); await page.wait_for_selector('[data-rv="start"]')
-        await page.click('[data-rv="start"]'); await page.wait_for_selector('.rv-card.rv-answer', timeout=8000)
-        print('4 flashcard shows: forms', await page.locator('.rv-forms .chip').count(), 'carousels', await page.locator('.rv-car').count())
-        assert await page.locator('.rv-car').count() >= 1 and await page.locator('.rv-rate').count() == 1
-        mean = page.locator('.rv-car[data-car="mean"]')
-        if await mean.count():
-            assert await mean.locator('[data-car-step="1"]').count() == 1
-            await mean.locator('[data-car-step="1"]').click(); await page.wait_for_timeout(100)
-            assert (await mean.locator('.rv-car-n').inner_text()) == '2 of 2'
-            await mean.locator('[data-car-step="-1"]').click(); await page.wait_for_timeout(100)
-            assert (await mean.locator('.rv-car-n').inner_text()) == '1 of 2'
-        await page.screenshot(path=f'{SH}/v18-flashcard.png')
-        await page.click('[data-rv="next"]', force=True) if await page.locator('[data-rv="next"][disabled]').count() == 0 else None
-        print('errors:', errs)
+        # 2 the word card: Dictionary and My notes, no Progress tab, no memory hook
+        await ev("localStorage.setItem('reader-word-tab', 'prog')")
+        await ev(f"import('./js/words.js').then(m => m.openWordCard({gid}))")
+        await page.wait_for_selector('.wd-card')
+        tabs = await ev("[...document.querySelectorAll('.wd-tabs [data-wtab]')].map(b => b.textContent.trim())")
+        print('2 word card tabs:', tabs); assert tabs == ['Dictionary', 'My notes'], tabs
+        assert await page.locator('.wd-dict').count() == 1      # the old Progress choice falls back to Dictionary
+        await page.click('[data-wtab="mine"]'); await page.wait_for_selector('.wd-mine')
+        assert await page.locator('.wd-hook').count() == 0
+        print('errors:', errs); assert not errs
         await b.close()
 
 asyncio.run(main())
